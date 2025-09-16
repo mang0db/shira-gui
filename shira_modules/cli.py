@@ -6,7 +6,7 @@ from pathlib import Path
 
 import click
 
-from .downloader import Dl
+from .downloader import Downloader
 from .metadata_parser import TIGER_SINGLE, smart_metadata
 from .musicbrainz_api import musicbrainz_enrich_tags
 from .metadata_tagger import get_cover_local, metadata_applier
@@ -108,7 +108,7 @@ def cli(
 		urls = tuple(_urls)
 	logger.debug("Starting downloader")
 
-	dl = Dl(
+	dl = Downloader(
 		final_path, 
 		temp_path, 
 		cookies_location, 

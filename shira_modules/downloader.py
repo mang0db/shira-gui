@@ -12,7 +12,7 @@ from .metadata_parser import clean_title, get_year
 from .metadata_tagger import MV_SEPARATOR_VISUAL, Tags, get_cover
 
 
-class Dl:
+class Downloader:
 	def __init__(
 		self,
 		final_path: Path,

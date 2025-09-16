@@ -102,7 +102,7 @@ class CustomProgressBar(QProgressBar):
 
 # focus out 감지하는 커스텀 TextEdit
 class CustomTextEdit(QTextEdit):
-    editingFinished = Signal()  # 커스텀 시그널 정의
+    editingFinished = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -247,7 +247,7 @@ class ThumbnailContainer(QWidget):
         widget.move(x, y)
 
 
-class BookWidget(QWidget):
+class TrackItemWidget(QWidget):
     clicked = Signal(str)  # Signal to pass book ID on click
     by_modified_time_signal = Signal(Path, bool)
     edit_title_signal = Signal(Path, str)
@@ -441,140 +441,6 @@ class BookWidget(QWidget):
                     }
                 """)
             self.thumbnail_container.setGraphicsEffect(None)
-
-
-class I2pdfBookWidget(BookWidget):
-    def __int__(self, book_id, book_info, thumbnail, is_processed=False):
-        super().__init__(book_id, book_info, thumbnail, is_processed)
-        self.is_processing = False
-        self.is_complete = False
-        self.by_modified_time = False
-        self.totalPage = 0
-
-    def _setup_title(self, book_info, layout):
-        title_font = QFont("Noto Sans KR")
-        title_font.setPixelSize(ptToPx(15))
-        title_font.setWeight(QFont.Weight.ExtraBold)
-        self.title_label = CustomTextEdit(book_info['title'])
-        self.title_label.setReadOnly(True)
-        self.title_label.setEditMode(False)
-        self.title_label.setWordWrapMode(QTextOption.WordWrap)
-        super()._apply_title_styles(title_font)
-        layout.addWidget(self.title_label)
-        self.title_label.editingFinished.connect(self.finish_title_editing)
-
-    def _setup_thumbnail(self, thumbnail, layout):
-        self.thumbnail_container = ThumbnailContainer(thumbnail, i2pdf_mode=True)
-        layout.addWidget(self.thumbnail_container)
-        layout.addSpacerItem(QSpacerItem(1, 1, QSizePolicy.Minimum, QSizePolicy.Fixed))
-
-    def contextMenuEvent(self, event):
-        if self.i2pdfMode:
-            context_menu = QMenu(self)
-
-            # 일반 항목
-            actions = [
-                ("Rename", "icons/character.cursor.ibeam.svg", self.start_title_editing),
-                #("Edit Author", "icons/copy.svg", self.start_author_editing),
-                #("Delete", "icons/delete.svg", self.on_delete)
-            ]
-
-            for text, icon_path, callback in actions:
-                action = QAction(text, self)
-                action.setIcon(QIcon(icon_path))
-                action.triggered.connect(callback)
-                context_menu.addAction(action)
-
-            context_menu.addSeparator()
-
-            # 정렬 옵션 그룹
-            sort_group = QActionGroup(self)
-            sort_group.setExclusive(True)
-
-            # 정렬 옵션 생성
-            sort_actions = [
-                ("Sort by image name", "icons/textformat.svg", False),
-                ("Sort by modified time", "icons/clock.svg", True)
-            ]
-
-            # 정렬 서브메뉴 생성
-            #sort_submenu = QMenu("Sort", self)
-            for text, icon_path, is_time_sort in sort_actions:
-                action = QAction(text, self)
-                action.setCheckable(True)
-                action.setIcon(QIcon(icon_path))
-                action.setChecked(self.by_modified_time == is_time_sort)
-                sort_group.addAction(action)
-                context_menu.addAction(action)
-
-            # 메인 컨텍스트 메뉴에 정렬 서브메뉴 추가
-            #context_menu.addMenu(context_menu)
-
-
-            context_menu.setStyleSheet("""
-                QMenu {
-                    background-color: #EFE8E4;
-                    color: black;
-                    border: 1px solid #555555;
-                    border-radius: 5px;
-                }
-                QMenu::icon {
-                    padding-left: 10px;
-                    padding-right: 0px;
-                }
-                QMenu::item {
-                    padding: 8px 10px 8px 26px; /* top right bottom left */
-                    background-color: transparent;
-                }
-                QMenu::item:selected {
-                    background-color: #FFBB99;
-                    color: black;
-                }
-                QMenu::item:checked {
-                    background-color: #FF9966;
-                    font-weight: bold;
-                }
-            """)
-
-            def on_sort_action_triggered(action):
-                self.by_modified_time = (action.text() == "Sort by modified time")
-                self.by_modified_time_signal.emit(self.book_id, self.by_modified_time)
-                '''                
-                if action.text() == "Sort by modified time":
-                    print("clicked")
-                    clock_svg = "icons/clock.svg"
-                    from PySide6.QtSvg import QSvgRenderer
-                    svg_renderer = QSvgRenderer(clock_svg)
-                    pixmap_size = svg_renderer.defaultSize()
-                    pixmap = QPixmap(pixmap_size)
-                    pixmap.fill(Qt.transparent)  # 배경을 투명하게 설정
-                    painter = QPainter(pixmap)
-                    svg_renderer.render(painter)
-                    painter.end()
-                    clock_label = QLabel(self)
-                    clock_label.setPixmap(pixmap)
-                    clock_label.setGeometry(10, 10, 100, 100)
-                    clock_label.raise_()
-                else:
-                    clock_label = None
-                '''
-
-            sort_group.triggered.connect(on_sort_action_triggered)
-            context_menu.exec(event.globalPos())
-
-    def start_title_editing(self):
-        self.title_label.setEditMode(True)
-        self.title_label.setFocus(Qt.MouseFocusReason)
-        self.title_label.selectAll()
-
-    def finish_title_editing(self):
-        self.title_label.setEditMode(False)
-        new_title = self.title_label.toPlainText()
-        self.edit_title_signal.emit(self.book_id, new_title)
-        print(new_title)
-
-    def update_thumbnail(self, new_thumbnail):
-        self.thumbnail_container.thumbnail_view.set_pixmap(new_thumbnail)
 
 
 class RowSeparationLineWidget(QWidget):

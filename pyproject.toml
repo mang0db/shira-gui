@@ -1,5 +1,5 @@
 [project]
-name = "PySide Widgets Project"
+name = "shira-gui"
 
 [tool.pyside6-project]
-files = ["download_page.ui", "main.py", "mainwindow.ui", "options_page.ui"]
+files = ["main.py", "ui/concept.ai", "ui/download_page.ui", "ui/mainwindow.ui", "ui/options_page.ui"]
