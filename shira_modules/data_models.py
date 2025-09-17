@@ -147,16 +147,18 @@ class DynamicDataclass:
 
 
 def dataclass_to_dict(instance: Any) -> dict:
-    """데이터클래스 인스턴스를 dictionary로 변환"""
+    """Serialize dataclass instance into dictionary format"""
     if not is_dataclass(instance):
         if isinstance(instance, DynamicDict):
             return instance.to_dict()
+        # Path 직접 처리
+        if isinstance(instance, Path):
+            return {"__type__": "Path", "value": instance.absolute().as_posix()}
         return instance
 
     result = {}
     for f in fields(instance):
         value = getattr(instance, f.name)
-        # _dynamic_fields는 별도로 처리하므로 pass
         if f.name == '_dynamic_fields':
             continue
 
@@ -181,7 +183,7 @@ def dataclass_to_dict(instance: Any) -> dict:
 
 
 def dict_to_dataclass(data: Dict[str, Any], cls: Type) -> Any:
-    """dictionary에서 데이터클래스 인스턴스 생성"""
+    """Deserialize dictionary into dataclass instance"""
     if not is_dataclass(cls):
         return data
 
@@ -189,35 +191,32 @@ def dict_to_dataclass(data: Dict[str, Any], cls: Type) -> Any:
     init_args = {}
     dynamic_fields = {}
 
+    def _process_value(value):
+        """Helper function that recursively converts values based on their type"""
+        if isinstance(value, dict):
+            if "__type__" in value:
+                if value["__type__"] == "Path":
+                    return Path(value["value"])
+        return value
+
     for key, value in data.items():
+        processed_value = _process_value(value)
+
         if key in field_types:
             field_type = field_types[key]
-            if isinstance(value, dict):
-                # Check for custom types like Path
-                if "__type__" in value:
-                    if value["__type__"] == "Path":
-                        init_args[key] = Path(value["value"])
-                    else:
-                        # Handle other potential custom types or just treat as dict
-                        init_args[key] = value
-                else:
-                    # Recursively convert dict to dataclass if the field type is a dataclass
-                    if is_dataclass(field_type):
-                        init_args[key] = dict_to_dataclass(value, field_type)
-                    else:
-                        init_args[key] = value # Or DynamicDict(value) if you prefer
+            # 값이 딕셔너리이고 필드 타입이 데이터클래스인 경우 재귀 호출
+            if is_dataclass(field_type) and isinstance(processed_value, dict):
+                init_args[key] = dict_to_dataclass(processed_value, field_type)
             else:
-                init_args[key] = value
+                init_args[key] = processed_value
         else:
-            # This key is not a defined field, so treat it as a dynamic field
-            dynamic_fields[key] = value
+            # 동적 필드도 값 변환을 거친 후 할당
+            dynamic_fields[key] = processed_value
 
     instance = cls(**init_args)
 
-    # Set dynamic fields after initialization
     if hasattr(instance, '_dynamic_fields'):
         for key, value in dynamic_fields.items():
-            # Use setattr to trigger the custom logic in DynamicDataclass
             setattr(instance, key, value)
 
     return instance
@@ -288,6 +287,7 @@ class Song(DynamicDataclass):
 
 @dataclass
 class Settings(DynamicDataclass):
+    ffmpeg_location: Optional[Path] = None
     audio_quality: Optional[str] = None
     cookie_location: Optional[Path] = None
     cover_size: Optional[int] = None
@@ -324,10 +324,11 @@ class CustomJSONEncoder(JSONEncoder):
 class YAMLConfigHandler:
     @staticmethod
     def get_default_settings() -> dict:
-        """기본 설정값 반환"""
-        # Create default instances of dataclasses
+        """Return default settings"""
 
+        # Create default instances of dataclasses
         settings = Settings(
+            ffmpeg_location=None,
             audio_quality="128kbps AAC",
             cookie_location=None,
             cover_size=1200,

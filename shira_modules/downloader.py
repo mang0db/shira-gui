@@ -2,10 +2,13 @@ import functools
 import json
 import re
 import shutil
+import os
 import subprocess
 from pathlib import Path
 
 from yt_dlp import YoutubeDL
+from yt_dlp import DownloadError
+
 from ytmusicapi import YTMusic
 
 from .metadata_parser import clean_title, get_year
@@ -47,7 +50,8 @@ class Downloader:
 		self.truncate = None if truncate is not None and truncate < 4 else truncate
 
 		self.dump_json = dump_json
-		self.tags: Tags | None = None 
+		# edit: tags are not managed as class variables
+		# self.tags: Tags | None = None
 		self.soundcloud = False
 		self.default_ydl_opts = {"progress": True, "quiet": True, "no_warnings": True, "fixup": "never"}
 		self.use_playlist_name = use_playlist_name
@@ -89,7 +93,7 @@ class Downloader:
 		if "playlist" in ydl_extract_info["webpage_url_basename"]:
 			if self.use_playlist_name:
 				playlist_name = ydl_extract_info.get("title", "Unknown Playlist")
-				self.final_path = self.final_path / self.get_sanizated_string(playlist_name, True)
+				self.final_path = self.final_path / self.get_sanitized_string(playlist_name, True)
 			download_queue.extend(ydl_extract_info["entries"])
 		if "watch" in ydl_extract_info["webpage_url_basename"] or self.soundcloud:
 			download_queue.append(ydl_extract_info)
@@ -121,16 +125,24 @@ class Downloader:
 		return self.ytmusic.get_album(browse_id)
 
 	def get_tags(self, ytmusic_watch_playlist, track: dict[str, str | int]) -> Tags:
+		'''
 		if self.tags is None:
 			return self.__collect_tags(ytmusic_watch_playlist, track)
 		else:
 			return self.tags
+		'''
+		# edit: always call __col;ect_tags
+		return self.__collect_tags(ytmusic_watch_playlist, track)
 		
 	def __collect_tags(self, ytmusic_watch_playlist, track: dict[str, str | int]):
 		"""collects tag information into self.tags"""
+
+		# edit: self.tags are no longer used.
+		'''
 		if self.tags is not None:
 			return self.tags
-		
+		'''
+
 		video_id = ytmusic_watch_playlist["tracks"][0]["videoId"]
 		ytmusic_album: dict = self.ytmusic.get_album(ytmusic_watch_playlist["tracks"][0]["album"]["id"])
 		_year, _date = get_year(track, ytmusic_album)
@@ -156,11 +168,12 @@ class Downloader:
 				lyrics_data = self.ytmusic.get_lyrics(ytmusic_watch_playlist["lyrics"])
 				if lyrics_data is not None and "lyrics" in lyrics_data:
 					tags["lyrics"] = lyrics_data["lyrics"]
-			
-		self.tags = tags
-		return self.tags
 
-	def get_sanizated_string(self, dirty_string, is_folder):
+		# edit: always return collected tags directly.
+		#self.tags = tags
+		return tags
+
+	def get_sanitized_string(self, dirty_string, is_folder):
 		dirty_string = re.sub(r'[\\/:*?"<>|;]', "_", dirty_string)
 		if is_folder:
 			dirty_string = dirty_string[: self.truncate]
@@ -181,44 +194,94 @@ class Downloader:
 			return self.temp_path / f"{song_id}_fixed.mp3"
 		return self.temp_path / f"{song_id}_fixed.m4a"
 
-	def get_final_location(self, tags, extension = ".m4a", is_single = False, single_folders = False):
+	def get_final_location(self, tags, extension=".m4a", is_single=False, single_folders=False):
+		# Split folder and file templates into components
 		final_location_folder = self.template_folder.split("/")
 		final_location_file = self.template_file.split("/")
 
+		# Handle special case for singles when single_folders is disabled
 		if is_single and not single_folders and self.template_folder.endswith("/{album}"):
-			folder = self.template_folder[:-8]
+			folder = self.template_folder[:-8]  # Remove "/{album}" from the end
 			if len(folder.strip()) == 0:
-				folder = "./"
+				folder = "./"  # Use current directory if folder becomes empty
 			final_location_folder = folder.split("/")
-			if (self.template_file.startswith("{track:02d} ")):
-				locfile = self.template_file[12:]
+			# Adjust file template for singles
+			if self.template_file.startswith("{track:02d} "):
+				locfile = self.template_file[12:]  # Remove "{track:02d} " prefix
 				final_location_file = "{title}".split("/") if locfile.strip() == "" else locfile.split("/")
-		
-		filename_safe_tags: dict[str, str] = {}
-		for k, v in tags.items(): # join artists with & so filenames aren't like ['Artist1', 'Artist2'] but rather Artist1 & Artist2
-			if isinstance(v, list):
-				filename_safe_tags[k] = MV_SEPARATOR_VISUAL.join([ vv if isinstance(vv, str) else vv.decode("utf-8") for vv in v ])
-			else:
+
+		# Prepare filename-safe tags with proper type handling
+		filename_safe_tags: dict[str, any] = {}
+		for k, v in tags.items():
+			# Preserve numeric types for specific keys that need them
+			if k in ['track', 'tracktotal', 'year'] and isinstance(v, (int, float)):
 				filename_safe_tags[k] = v
+				continue
 
-		# pprint(filename_safe_tags)
+			# Convert various data types to string representation
+			if isinstance(v, list):
+				filename_safe_tags[k] = MV_SEPARATOR_VISUAL.join([str(vv) for vv in v])
+			elif isinstance(v, bytes):
+				filename_safe_tags[k] = v.decode('utf-8', errors='ignore')
+			else:
+				filename_safe_tags[k] = str(v)
 
-		final_location_folder = [self.get_sanizated_string(i.format(**filename_safe_tags), True) for i in final_location_folder]
-		final_location_file = [self.get_sanizated_string(i.format(**filename_safe_tags), True) for i in final_location_file[:-1]] + [
-			self.get_sanizated_string(final_location_file[-1].format(**filename_safe_tags), False) + extension
-		]
-		return self.final_path.joinpath(*final_location_folder).joinpath(*final_location_file)
+		# Format and sanitize path components
+		try:
+			# Format and sanitize folder components
+			final_location_folder_str = [self.get_sanitized_string(i.format(**filename_safe_tags), True) for i in final_location_folder]
+			# Format and sanitize file components, adding extension to the last part
+			final_location_file_str = [self.get_sanitized_string(i.format(**filename_safe_tags), True) for i in final_location_file[:-1]] + [
+				self.get_sanitized_string(final_location_file[-1].format(**filename_safe_tags), False) + extension
+			]
+			# Combine all components into a full path
+			return self.final_path.joinpath(*final_location_folder_str).joinpath(*final_location_file_str)
+		except (ValueError, KeyError) as e:
+			# Fallback to simple filename if template formatting fails
+			print(f"Filename template formatting error: {e}. Using fallback name.")
+			fallback_name = self.get_sanitized_string(tags.get('title', 'Untitled'), False) + extension
+			return self.final_path.joinpath(fallback_name)
 
 	def get_cover_location(self, final_location):
 		return final_location.parent / f"Cover.{self.cover_format}"
 
 	def download(self, video_id, temp_location):
-		ydl_opts = {**self.default_ydl_opts, "format": self.itag, "outtmpl": str(temp_location)}
+		# Create a new yt-dlp instance each time for thread safety
+		# Also, modify ydl_opts to handle logs quietly
+		base_ydl_opts = {
+			"quiet": True,
+			"no_warnings": True,
+			"fixup": "never",
+			"outtmpl": str(temp_location),
+			"progress_hooks": self.default_ydl_opts.get('progress_hooks', [])
+		}
+		if self.cookies_location:
+			base_ydl_opts["cookiefile"] = str(self.cookies_location)
 
-		if self.cookies_location is not None:
-			ydl_opts["cookiefile"] = str(self.cookies_location)
-		with YoutubeDL(ydl_opts) as ydl:
-			ydl.download("music.youtube.com/watch?v=" + video_id)
+		# 1. Try with the originally requested format
+		try:
+			ydl_opts = {**base_ydl_opts, "format": self.itag}
+			with YoutubeDL(ydl_opts) as ydl:
+				ydl.download(["music.youtube.com/watch?v=" + video_id])
+			return True, f"Downloaded as {self.itag}"  # Return True and message on success
+		except DownloadError as e:
+			# Check if it's a "Requested format not available" error
+			if "requested format not available" in str(e).lower():
+				print(f"Format {self.itag} not available for {video_id}. Falling back to 140.")
+				# 2. Retry with fallback format (140)
+				try:
+					fallback_itag = "140"
+					ydl_opts = {**base_ydl_opts, "format": fallback_itag}
+					with YoutubeDL(ydl_opts) as ydl:
+						ydl.download(["music.youtube.com/watch?v=" + video_id])
+					# Return False and fallback message on success
+					return False, f"Downloaded as 128kbps AAC (fallback)"
+				except DownloadError as fallback_e:
+					# If fallback also fails, raise the error
+					raise fallback_e
+			else:
+				# Re-raise other types of DownloadError
+				raise e
 
 	def download_souncloud(self, url, temp_location):
 		# opus is obviously a better format, however:
@@ -247,8 +310,31 @@ class Downloader:
 		with open(cover_location, "wb") as f:
 			f.write(get_cover(tags["cover_url"]))
 
+	def cleanup_temp_files_for_id(self, song_id: str):
+		"""Removes temporary files associated with a particular song_id"""
+		temp_location = self.get_temp_location(song_id)
+		fixed_location = self.get_fixed_location(song_id)
+
+		# .part 파일까지 삭제
+		files_to_delete = [
+			temp_location,
+			fixed_location,
+			Path(f"{temp_location}.part")
+		]
+
+		for file_path in files_to_delete:
+			try:
+				if file_path.exists():
+					os.remove(file_path)
+					print(f"Removed temp file: {file_path}")
+			except OSError as e:
+				print(f"Error removing temp file {file_path}: {e}")
+
 	def cleanup(self):
-		shutil.rmtree(self.temp_path)
+		"""Clean up entire temp folder"""
+		if self.temp_path.exists():
+			print(f"Cleaning up entire temp directory: {self.temp_path}")
+			shutil.rmtree(self.temp_path, ignore_errors=True)
 
 	def get_audio_codec(self, file_path):
 		"""Use ffprobe to extract the audio codec of the given file."""

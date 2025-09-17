@@ -319,7 +319,7 @@ class MBSong:
 			"album": self.album_dict.get("title") if self.album_dict is not None else None,
 		}
 
-def musicbrainz_enrich_tags(tags: Tags, skip_encode = False, exclude_tags: list[str] = [], use_mbid_data = True):  # noqa: B006
+def musicbrainz_enrich_tags(tags: Tags, skip_encode = True, exclude_tags: list[str] = [], use_mbid_data = True):  # noqa: B006
 	"""takes in a tags dict, adds mbid tags and (by default) also other mb info, returns it"""
 
 	mb = MBSong(title=tags["title"], artist=str(tags["artist"]), album=tags["album"])

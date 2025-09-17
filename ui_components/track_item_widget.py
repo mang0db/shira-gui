@@ -5,9 +5,9 @@ from PySide6.QtWidgets import (
     QApplication, QFrame, QWidget, QLabel, QVBoxLayout, QSizePolicy, QGraphicsOpacityEffect,
     QGraphicsDropShadowEffect, QSpacerItem, QGraphicsPixmapItem, QGraphicsScene, QGraphicsView, QMenu, QProgressBar,
     QTextEdit)
-from PySide6.QtGui import QPainter, QPen, QColor, QAction, QIcon, QActionGroup, QTextOption, QBrush, QCursor
+from PySide6.QtGui import QPainter, QPen, QColor, QAction, QIcon, QActionGroup, QTextOption, QBrush, QCursor, QPixmap
 from PySide6.QtGui import QMouseEvent, QFont
-from PySide6.QtCore import Qt, Signal, QTimer, QRectF
+from PySide6.QtCore import Qt, Signal, QTimer, QRectF, QSize
 
 
 def ptToPx(pt_size: float) -> int:
@@ -248,199 +248,125 @@ class ThumbnailContainer(QWidget):
 
 
 class TrackItemWidget(QWidget):
-    clicked = Signal(str)  # Signal to pass book ID on click
-    by_modified_time_signal = Signal(Path, bool)
-    edit_title_signal = Signal(Path, str)
+    """
+    다운로드 대기열에 있는 개별 트랙을 표시하는 위젯입니다.
+    썸네일, 제목, 아티스트, 다운로드 진행률 및 상태를 포함합니다.
+    """
+    # {track_id, success(bool), message(str)}
+    download_finished = Signal(str, bool, str)
+    # {track_id, progress(int)}
+    download_progress = Signal(str, int)
 
-    def __init__(self, book_id, book_info, thumbnail, i2pdf_mode: Optional[bool] = False):
-        super().__init__()
-        self.setMaximumSize(154, 300)
-        self.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Minimum)
-        self.book_id = book_id
-        self.is_selected = False
-        self.is_processed = False
-        self.is_processing = False
-        self.is_complete = False
-        self.i2pdfMode = i2pdf_mode
-        self.by_modified_time = False
-        self.opacity_effect = QGraphicsOpacityEffect()
-        self.opacity_effect.setOpacity(0.3)
-        self.setup_ui(book_info, thumbnail)
+    def __init__(self, track_info: dict, thumbnail_pixmap: QPixmap, parent=None):
+        super().__init__(parent)
+        self.track_id = track_info.get("id")
+        self.track_info = track_info
+        self.is_selected = True  # 기본적으로 선택된 상태로 시작
 
-    def setup_ui(self, book_info, thumbnail):
-        # 외곽 스타일을 적용할 프레임 생성
-        self.outer_frame = QFrame(self)
-        self.outer_frame.setObjectName("outerFrame")  # 특정 스타일 적용을 위한 객체 이름 설정
-        layout = QVBoxLayout(self.outer_frame)
-        layout.setContentsMargins(0, 0, 0, 0)  # 레이아웃의 우측을 제외한 부분 마진 제거 (l,t,r,b)
-        layout.setSpacing(0)  # 레이아웃의 간격 제거
-
-        # 전체 레이아웃 적용
-        main_layout = QVBoxLayout(self)
-        main_layout.addWidget(self.outer_frame)
-        self.setLayout(main_layout)
-        self.outer_frame.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Minimum)
-
-        self._setup_book_id(book_info, layout)
-        self._setup_thumbnail(thumbnail, layout)
-        self._setup_title(book_info, layout)
-        self._setup_author(book_info, layout)
-
-        self.setCursor(Qt.PointingHandCursor)  # 마우스 오버 시 커서 변경
+        self.setFixedSize(400, 100)
+        self.setCursor(Qt.PointingHandCursor)
+        self._setup_ui(thumbnail_pixmap)
         self.update_style()
 
-    # 책 ID
-    def _setup_book_id(self, book_info, layout):
-        if 'file_info' in book_info:
-            id_font = QFont("Noto Sans KR")
-            id_font.setPixelSize(ptToPx(10.5))
-            id_font.setWeight(QFont.Weight.Light)
-            book_type = book_info['file_info']['format']
-            book_id_label = QLabel(f"{self.book_id}({book_type})")
-            book_id_label.setFont(id_font)
-            book_id_label.setStyleSheet("background-color: transparent")
-            book_id_label.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Fixed)
-            book_id_label.setFixedHeight(17)
-            layout.addWidget(book_id_label)
-    # 썸네일
-    def _setup_thumbnail(self, thumbnail, layout):
-        self.thumbnail_container = ThumbnailContainer(thumbnail)
-        layout.addWidget(self.thumbnail_container)
-        layout.addSpacerItem(QSpacerItem(1, 1, QSizePolicy.Minimum, QSizePolicy.Fixed))
+    def _setup_ui(self, thumbnail_pixmap: QPixmap):
+        # --- UI 요소 생성 ---
+        self.outer_frame = QFrame(self)
+        self.outer_frame.setObjectName("outerFrame")
 
-    # 책 제목
-    def _setup_title(self, book_info, layout):
-        title_font = QFont("Noto Sans KR")
-        title_font.setPixelSize(ptToPx(15))
-        title_font.setWeight(QFont.Weight.ExtraBold)
-        self.title_label = QLabel(book_info['title'])
+        self.thumbnail_label = QLabel()
+        self.thumbnail_label.setPixmap(thumbnail_pixmap.scaled(
+            QSize(80, 80), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+        ))
+        self.thumbnail_label.setFixedSize(80, 80)
+        self.thumbnail_label.setStyleSheet("border-radius: 6px;")
+        self.thumbnail_label.setScaledContents(True)
+
+        self.title_label = QLabel(self.track_info.get("title", "Unknown Title"))
+        self.title_label.setFont(QFont("Arial", 11, QFont.Weight.Bold))
         self.title_label.setWordWrap(True)
-        self._apply_title_styles(title_font)
-        layout.addWidget(self.title_label)
 
-    # 기본 타이틀 스타일
-    def _apply_title_styles(self, font):
-        self.title_label.setFont(font)
-        self.title_label.setStyleSheet("background-color: transparent; padding-top: 2px; border: 0px;")
-        self.title_label.setMaximumWidth(154)
-        self.title_label.setMaximumHeight(60)
-        self.title_label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Minimum)
-        self.title_label.setMinimumHeight(10)
-        self.title_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        # 앨범과 아티스트 정보를 함께 표시
+        artist = self.track_info.get('artist', 'Unknown Artist')
+        album = self.track_info.get('album', 'Unknown Album')
+        self.artist_album_label = QLabel(f"{artist} • {album}")
+        self.artist_album_label.setFont(QFont("Arial", 9))
+        self.artist_album_label.setStyleSheet("color: #888;")
 
-    # 저자 정보
-    def _setup_author(self, book_info, layout):
-        if 'authors' in book_info and book_info['authors'] is not None:
-            author_font = QFont("Noto Sans KR")
-            author_font.setPixelSize(ptToPx(14.5))
-            author_font.setWeight(QFont.Weight.Medium)
-            authors = ", ".join([author['name'] for author in book_info['authors']])
-            self.author_label = QLabel(f"{authors}")
-            self.author_label.setFont(author_font)
-            self.author_label.setStyleSheet("color: #707070; background-color: transparent; padding-left: 1px; padding-top: 0px;")
-            self.author_label.setWordWrap(True)
-            self.author_label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-            self.author_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-            layout.addWidget(self.author_label)
+        self.status_label = QLabel("Waiting...")
+        self.status_label.setFont(QFont("Arial", 8))
+        self.status_label.setStyleSheet("color: #555;")
 
-    def mousePressEvent(self, event: QMouseEvent):
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setFixedHeight(6)
+        self.progress_bar.setTextVisible(False)
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.hide()
+
+        # --- 레이아웃 설정 ---
+        from PySide6.QtWidgets import QHBoxLayout, QSpacerItem
+
+        main_layout = QHBoxLayout(self.outer_frame)
+        main_layout.setContentsMargins(10, 10, 10, 10)
+        main_layout.setSpacing(12)
+
+        main_layout.addWidget(self.thumbnail_label)
+
+        info_layout = QVBoxLayout()
+        info_layout.setSpacing(2)
+        info_layout.addWidget(self.title_label)
+        info_layout.addWidget(self.artist_album_label)
+        info_layout.addSpacerItem(QSpacerItem(1, 1, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding))
+        info_layout.addWidget(self.status_label)
+        info_layout.addWidget(self.progress_bar)
+
+        main_layout.addLayout(info_layout)
+
+        # 최종 레이아웃 적용
+        outer_layout = QVBoxLayout(self)
+        outer_layout.setContentsMargins(0,0,0,0)
+        outer_layout.addWidget(self.outer_frame)
+
+    def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
             self.toggle_selection()
-            self.clicked.emit(self.book_id)
 
     def toggle_selection(self):
         self.is_selected = not self.is_selected
         self.update_style()
 
-    def set_processing(self, is_processing):
-        if is_processing == 'Standby':
-            self.thumbnail_container.progress_bar.show()
-        elif is_processing:
-            self.is_processing = is_processing
-            self.thumbnail_container.progress_bar.stopInfinite()
-        else:
-            self.thumbnail_container.progress_bar.hide()
-
-    # 프로그레스 바
-    def set_progress(self, value):
-        if 0 <= value <= 100:
-            self.thumbnail_container.progress_bar.setValue(value)
-            self.thumbnail_container.progress_bar.setRange(0, 100)
-        else:
-            self.thumbnail_container.progress_bar.startInfinite()  # 무한 로딩
-
-    # 퍼센트 표시, 페이지 카운트
-    def update_progress(self, current, total):
-        self.totalPage = total
-        self.thumbnail_container.percent_count.setText(f"{int(current / total * 100)}%")
-        self.thumbnail_container.page_count.setText(f"{current}/{total}")
-
-    def set_pagecount_complete(self):
-        self.thumbnail_container.percent_count.setText(f"✓")
-        self.thumbnail_container.percent_count.setStyleSheet("color: #FF5833; font-size: 50px;")
-        self.thumbnail_container.page_count.setText(f"{self.totalPage}/{self.totalPage}")
-
     def update_style(self):
-        opacity_effect_processing = QGraphicsOpacityEffect(self.thumbnail_container.thumbnail_view)
-        opacity_effect_processing.setOpacity(0.6)
-        # 디버그용 외곽선 표시
-        debugFlag = False
-        if debugFlag:
-            self.setStyleSheet("""
-                    background-color: white;
-                    border: 1px solid #d0d0d0;
-                    border-radius: 5px;
-                """)
-            #self.thumbnail_container.thumbnail_view.setGraphicsEffect(opacity_effect_processing)
-        # 처리된 책 스타일 적용
-        if self.is_processed:
+        if self.is_selected:
             self.outer_frame.setStyleSheet("""
-                    QFrame#outerFrame {
-                        background-color: lightgray;
-                        border-radius: 5px;
-                    }
-                """)
-            self.title_label.setStyleSheet("color: #5E5E5E;")
-            self.thumbnail_container.thumbnail_view.setGraphicsEffect(self.opacity_effect)
-            if self.is_selected:
-                self.outer_frame.setStyleSheet("""
-                        QFrame#outerFrame {
-                            background-color: #e0e0e0;
-                            border: 2px solid #2196F3;
-                            border-radius: 5px;
-                        }
-                    """)
-        # 처리중
-        elif self.is_processing:
-            self.outer_frame.setStyleSheet("""
-                    QFrame#outerFrame {
-                        background-color: lightgray;
-                        border-radius: 5px;
-                        border: solid 1px #FF7033
-                    }
-                """)
-            self.thumbnail_container.thumbnail_view.setGraphicsEffect(opacity_effect_processing)
-        # 선택시 외곽 프레임에 스타일 적용
-        elif self.is_selected:
-            self.outer_frame.setStyleSheet("""
-                    QFrame#outerFrame {
-                        background-color: #e0e0e0;
-                        border: 2px solid #2196F3;
-                        border-radius: 5px;
-                    }
-                """)
+                QFrame#outerFrame {
+                    background-color: #E8F0FE;
+                    border: 1px solid #78A9FF;
+                    border-radius: 8px;
+                }
+            """)
         else:
             self.outer_frame.setStyleSheet("""
-                    QFrame#outerFrame {
-                        background-color: transparent;
-                        border-radius: 5px;
-                    }
-                    QFrame#outerFrame:hover {
-                        background-color: lightgray;
-                        border: 1px solid gray;
-                    }
-                """)
-            self.thumbnail_container.setGraphicsEffect(None)
+                QFrame#outerFrame {
+                    background-color: transparent;
+                    border: 1px solid #E0E0E0;
+                    border-radius: 8px;
+                }
+                QFrame#outerFrame:hover {
+                    background-color: #F5F5F5;
+                }
+            """)
+
+    def set_progress(self, value: int):
+        if self.progress_bar.isHidden():
+            self.progress_bar.show()
+        self.progress_bar.setValue(value)
+
+    def set_status(self, status: str, color: str = "#555"):
+        self.status_label.setText(status)
+        self.status_label.setStyleSheet(f"color: {color};")
+        if status.lower() == "downloading...":
+            self.progress_bar.show()
+        elif status.lower() in ["completed", "error", "skipped"]:
+            self.progress_bar.setValue(100 if status.lower() == "completed" else 0)
 
 
 class RowSeparationLineWidget(QWidget):
