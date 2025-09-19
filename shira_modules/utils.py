@@ -81,3 +81,20 @@ def get_resource_abs_path(relative_path):
         base_path = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
     return os.path.join(base_path, relative_path)
+
+def convert_quality_name_to_itag(quality):
+    if quality == '256kbps AAC':
+        return '141'
+    elif quality == '128kbps AAC':
+        return '140'
+    elif quality == '128kbps Opus (Not Recommended)':
+        return '251'
+    return None
+
+def convert_itag_to_quality_name(itag: str) -> str:
+    itag_to_quality = {
+        '141': '256kbps AAC',
+        '140': '128kbps AAC',
+        '251': '128kbps Opus (Not Recommended)'
+    }
+    return itag_to_quality.get(itag, f'Format {itag}')

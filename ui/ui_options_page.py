@@ -3,7 +3,7 @@
 ################################################################################
 ## Form generated from reading UI file 'options_page.ui'
 ##
-## Created by: Qt User Interface Compiler version 6.9.1
+## Created by: Qt User Interface Compiler version 6.9.2
 ##
 ## WARNING! All changes made in this file will be lost when recompiling UI file!
 ################################################################################
@@ -287,7 +287,7 @@ class Ui_OptionsUi(object):
         OptionsUi.setCentralWidget(self.centralwidget)
         self.menubar = QMenuBar(OptionsUi)
         self.menubar.setObjectName(u"menubar")
-        self.menubar.setGeometry(QRect(0, 0, 1221, 22))
+        self.menubar.setGeometry(QRect(0, 0, 1221, 24))
         OptionsUi.setMenuBar(self.menubar)
         self.statusbar = QStatusBar(OptionsUi)
         self.statusbar.setObjectName(u"statusbar")
@@ -322,10 +322,9 @@ class Ui_OptionsUi(object):
 "hr { height: 1px; border-width: 0; }\n"
 "li.unchecked::marker { content: \"\\2610\"; }\n"
 "li.checked::marker { content: \"\\2612\"; }\n"
-"</style></head><body style=\" font-family:'\ub9d1\uc740 \uace0\ub515'; font-size:9pt; font-weight:400; font-style:normal;\">\n"
-"<p style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;\"><span style=\" font-family:'.AppleSystemUIFont'; font-size:13pt;\">Following keywords can be used to Template:</span></p>\n"
-"<p style=\" margin-top:12px; margin-bottom:12px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;\"><span style=\" font-family:'.AppleSystemUIFont'; font-size:13pt;\">title, album, artist, albumartist, track, tracktotal, year, date, cover"
-                        ", comments, lyrics, media_type, rating, track, tracktotal, mb _releasetrackid, mb_releasegroupid, mb_artistid, mb_albumartistid</span></p></body></html>", None))
+"</style></head><body style=\" font-family:'.AppleSystemUIFont'; font-size:13pt; font-weight:400; font-style:normal;\">\n"
+"<p style=\" margin-top:0px; margin-bottom:0px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;\">Following keywords can be used to Template:</p>\n"
+"<p style=\" margin-top:12px; margin-bottom:12px; margin-left:0px; margin-right:0px; -qt-block-indent:0; text-indent:0px;\">title, album, artist, albumartist, track, tracktotal, year, date, cover, comments, lyrics, media_type, rating, track, tracktotal, mb _releasetrackid, mb_releasegroupid, mb_artistid, mb_albumartistid</p></body></html>", None))
         self.folderStructureLineEdit.setText(QCoreApplication.translate("OptionsUi", u"{albumartist}/{album}", None))
         self.audioQualityCheckBox.setText(QCoreApplication.translate("OptionsUi", u"Audio Quality", None))
         self.coverSizeLineEdit.setText(QCoreApplication.translate("OptionsUi", u"1200", None))

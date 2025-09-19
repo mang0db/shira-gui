@@ -4,10 +4,12 @@ from typing import Optional
 from PySide6.QtWidgets import (
     QApplication, QFrame, QWidget, QLabel, QVBoxLayout, QSizePolicy, QGraphicsOpacityEffect,
     QGraphicsDropShadowEffect, QSpacerItem, QGraphicsPixmapItem, QGraphicsScene, QGraphicsView, QMenu, QProgressBar,
-    QTextEdit)
+    QTextEdit, QComboBox)
 from PySide6.QtGui import QPainter, QPen, QColor, QAction, QIcon, QActionGroup, QTextOption, QBrush, QCursor, QPixmap
 from PySide6.QtGui import QMouseEvent, QFont
 from PySide6.QtCore import Qt, Signal, QTimer, QRectF, QSize
+
+from shira_modules.data_models import TrackData
 
 
 def ptToPx(pt_size: float) -> int:
@@ -249,48 +251,68 @@ class ThumbnailContainer(QWidget):
 
 class TrackItemWidget(QWidget):
     """
-    다운로드 대기열에 있는 개별 트랙을 표시하는 위젯입니다.
-    썸네일, 제목, 아티스트, 다운로드 진행률 및 상태를 포함합니다.
+    Widget that displays individual tracks in the download queue.
+    Includes thumbnail, title, artist, download progress, and status.
     """
     # {track_id, success(bool), message(str)}
     download_finished = Signal(str, bool, str)
     # {track_id, progress(int)}
     download_progress = Signal(str, int)
 
-    def __init__(self, track_info: dict, thumbnail_pixmap: QPixmap, parent=None):
-        super().__init__(parent)
-        self.track_id = track_info.get("id")
-        self.track_info = track_info
-        self.is_selected = True  # 기본적으로 선택된 상태로 시작
+    selectionChanged = Signal()
 
-        self.setFixedSize(400, 100)
+    def __init__(self, track_data: TrackData, thumbnail_pixmap: QPixmap, parent=None):
+        super().__init__(parent)
+        self.track_id = track_data.id
+        self.track_data = track_data
+        self.is_selected = True  # 기본적으로 선택된 상태로 시작
+        self.is_selectable = True
+
+        self.setFixedSize(550, 150)
         self.setCursor(Qt.PointingHandCursor)
         self._setup_ui(thumbnail_pixmap)
+        self._populate_formats()
+
+        if self.track_data.format_fallback_warning:
+            self.format_warning_label.setText(self.track_data.format_fallback_warning)
+            self.format_warning_label.show()
+
         self.update_style()
 
     def _setup_ui(self, thumbnail_pixmap: QPixmap):
-        # --- UI 요소 생성 ---
         self.outer_frame = QFrame(self)
         self.outer_frame.setObjectName("outerFrame")
 
         self.thumbnail_label = QLabel()
-        self.thumbnail_label.setPixmap(thumbnail_pixmap.scaled(
-            QSize(80, 80), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
-        ))
+        self.thumbnail_label.setPixmap(thumbnail_pixmap)
         self.thumbnail_label.setFixedSize(80, 80)
         self.thumbnail_label.setStyleSheet("border-radius: 6px;")
         self.thumbnail_label.setScaledContents(True)
 
-        self.title_label = QLabel(self.track_info.get("title", "Unknown Title"))
+        self.title_label = QLabel(self.track_data.title or "Unknown Title")
         self.title_label.setFont(QFont("Arial", 11, QFont.Weight.Bold))
         self.title_label.setWordWrap(True)
 
-        # 앨범과 아티스트 정보를 함께 표시
-        artist = self.track_info.get('artist', 'Unknown Artist')
-        album = self.track_info.get('album', 'Unknown Album')
+        # 앨범과 아티스트 정보
+        artist = self.track_data.artist or "Unknown Artist"
+        # Handle list of artists for display
+        if isinstance(artist, list):
+            artist = " & ".join(artist)
+        album = self.track_data.album or "Unknown Album"
         self.artist_album_label = QLabel(f"{artist} • {album}")
         self.artist_album_label.setFont(QFont("Arial", 9))
         self.artist_album_label.setStyleSheet("color: #888;")
+
+        # 오디오 포맷 선택 콤보박스
+        self.format_combobox = QComboBox()
+        self.format_combobox.setFont(QFont("Arial", 8))
+        self.format_combobox.setMinimumHeight(24)
+
+        # 포맷 변경 경고 라벨
+        self.format_warning_label = QLabel()
+        self.format_warning_label.setFont(QFont("Arial", 8, QFont.Weight.Bold))
+        self.format_warning_label.setStyleSheet("color: #E67E22;") # 주황색
+        self.format_warning_label.hide() # 기본적으로 숨김
 
         self.status_label = QLabel("Waiting...")
         self.status_label.setFont(QFont("Arial", 8))
@@ -302,7 +324,6 @@ class TrackItemWidget(QWidget):
         self.progress_bar.setRange(0, 100)
         self.progress_bar.hide()
 
-        # --- 레이아웃 설정 ---
         from PySide6.QtWidgets import QHBoxLayout, QSpacerItem
 
         main_layout = QHBoxLayout(self.outer_frame)
@@ -315,6 +336,8 @@ class TrackItemWidget(QWidget):
         info_layout.setSpacing(2)
         info_layout.addWidget(self.title_label)
         info_layout.addWidget(self.artist_album_label)
+        info_layout.addWidget(self.format_combobox)
+        info_layout.addWidget(self.format_warning_label)
         info_layout.addSpacerItem(QSpacerItem(1, 1, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding))
         info_layout.addWidget(self.status_label)
         info_layout.addWidget(self.progress_bar)
@@ -330,9 +353,46 @@ class TrackItemWidget(QWidget):
         if event.button() == Qt.LeftButton:
             self.toggle_selection()
 
+    def _populate_formats(self):
+        """Fills the format combobox with available formats from track_info and applies default selection."""
+        available_formats = self.track_data.available_formats
+        if not available_formats:
+            self.format_combobox.addItem("No formats available")
+            self.format_combobox.setEnabled(False)
+            return
+
+        for fmt in available_formats:
+            self.format_combobox.addItem(fmt['text'], userData=fmt['itag'])
+
+        # Find and set the default selected itag as determined at MetadataFetcher
+        selected_itag = self.track_data.selected_itag
+        if selected_itag:
+            index = self.format_combobox.findData(selected_itag)
+            if index != -1:
+                self.format_combobox.setCurrentIndex(index)
+
+    def get_selected_itag(self):
+        """Returns the itag of the currently selected item in the combo box."""
+        return self.format_combobox.currentData() # userData 반환
+
+    def set_selectable(self, selectable: bool):
+        self.is_selectable = selectable
+        if not selectable:
+            self.is_selected = False
+            self.update_style()
+        self.setCursor(Qt.PointingHandCursor if selectable else Qt.ArrowCursor)
+
+    def set_selected(self, is_selected: bool):
+        self.is_selected = is_selected
+        self.update_style()
+        self.selectionChanged.emit()
+
     def toggle_selection(self):
+        if not self.is_selectable: return
+
         self.is_selected = not self.is_selected
         self.update_style()
+        self.selectionChanged.emit()
 
     def update_style(self):
         if self.is_selected:
@@ -368,6 +428,21 @@ class TrackItemWidget(QWidget):
         elif status.lower() in ["completed", "error", "skipped"]:
             self.progress_bar.setValue(100 if status.lower() == "completed" else 0)
 
+    def is_downloadable(self):
+        """Checks if this track is available for download."""
+        current_status = self.status_label.text().lower()
+
+        non_downloadable_states = [
+            "completed",
+            "skipped",
+            "error",
+            "downloading..."
+        ]
+
+        for state in non_downloadable_states:
+            if state in current_status:
+                return False
+        return True
 
 class RowSeparationLineWidget(QWidget):
     def __init__(self, flow_layout, parent=None, margin_left=20, margin_right=20):

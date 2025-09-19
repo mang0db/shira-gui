@@ -16,8 +16,9 @@ from PySide6.QtGui import (QBrush, QColor, QConicalGradient, QCursor,
     QImage, QKeySequence, QLinearGradient, QPainter,
     QPalette, QPixmap, QRadialGradient, QTransform)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QGridLayout, QHBoxLayout,
-    QProgressBar, QPushButton, QScrollArea, QSizePolicy,
-    QSpacerItem, QTextEdit, QVBoxLayout, QWidget)
+    QLabel, QProgressBar, QPushButton, QScrollArea,
+    QSizePolicy, QSpacerItem, QTextEdit, QVBoxLayout,
+    QWidget)
 
 class Ui_DonwloadUi(object):
     def setupUi(self, DonwloadUi):
@@ -52,17 +53,6 @@ class Ui_DonwloadUi(object):
 
         self.gridLayout = QGridLayout()
         self.gridLayout.setObjectName(u"gridLayout")
-        self.logTextEdit = QTextEdit(DonwloadUi)
-        self.logTextEdit.setObjectName(u"logTextEdit")
-
-        self.gridLayout.addWidget(self.logTextEdit, 0, 1, 1, 1)
-
-        self.progressBar = QProgressBar(DonwloadUi)
-        self.progressBar.setObjectName(u"progressBar")
-        self.progressBar.setValue(0)
-
-        self.gridLayout.addWidget(self.progressBar, 1, 0, 1, 1)
-
         self.horizontalLayout_3 = QHBoxLayout()
         self.horizontalLayout_3.setObjectName(u"horizontalLayout_3")
         self.previousButton = QPushButton(DonwloadUi)
@@ -87,12 +77,34 @@ class Ui_DonwloadUi(object):
         self.songsScrollArea.setWidgetResizable(True)
         self.songsScrollAreaWidgetContents = QWidget()
         self.songsScrollAreaWidgetContents.setObjectName(u"songsScrollAreaWidgetContents")
-        self.songsScrollAreaWidgetContents.setGeometry(QRect(0, 0, 626, 693))
+        self.songsScrollAreaWidgetContents.setGeometry(QRect(0, 0, 626, 669))
         self.songsScrollAreaVerticalLayout = QVBoxLayout(self.songsScrollAreaWidgetContents)
         self.songsScrollAreaVerticalLayout.setObjectName(u"songsScrollAreaVerticalLayout")
         self.songsScrollArea.setWidget(self.songsScrollAreaWidgetContents)
 
         self.gridLayout.addWidget(self.songsScrollArea, 0, 0, 1, 1)
+
+        self.logTextEdit = QTextEdit(DonwloadUi)
+        self.logTextEdit.setObjectName(u"logTextEdit")
+
+        self.gridLayout.addWidget(self.logTextEdit, 0, 1, 1, 1)
+
+        self.verticalLayout_2 = QVBoxLayout()
+        self.verticalLayout_2.setObjectName(u"verticalLayout_2")
+        self.progressBar = QProgressBar(DonwloadUi)
+        self.progressBar.setObjectName(u"progressBar")
+        self.progressBar.setValue(0)
+
+        self.verticalLayout_2.addWidget(self.progressBar)
+
+        self.statusLabel = QLabel(DonwloadUi)
+        self.statusLabel.setObjectName(u"statusLabel")
+        self.statusLabel.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        self.verticalLayout_2.addWidget(self.statusLabel)
+
+
+        self.gridLayout.addLayout(self.verticalLayout_2, 1, 0, 1, 1)
 
 
         self.verticalLayout.addLayout(self.gridLayout)
@@ -108,7 +120,8 @@ class Ui_DonwloadUi(object):
         self.checkBox.setText(QCoreApplication.translate("DonwloadUi", u"0/0", None))
         self.selectNotDownloadButton.setText(QCoreApplication.translate("DonwloadUi", u"Select Not Downloaded Only", None))
         self.selectFailedButton.setText(QCoreApplication.translate("DonwloadUi", u"Select Failed Only", None))
-        self.previousButton.setText(QCoreApplication.translate("DonwloadUi", u"PushButton", None))
-        self.startButton.setText(QCoreApplication.translate("DonwloadUi", u"PushButton", None))
+        self.previousButton.setText(QCoreApplication.translate("DonwloadUi", u"Previous", None))
+        self.startButton.setText(QCoreApplication.translate("DonwloadUi", u"Download", None))
+        self.statusLabel.setText(QCoreApplication.translate("DonwloadUi", u"Ready to Fetch MetaData", None))
     # retranslateUi
 

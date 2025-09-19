@@ -222,6 +222,64 @@ def dict_to_dataclass(data: Dict[str, Any], cls: Type) -> Any:
     return instance
 
 
+@dataclass
+class TrackData:
+    """A structured class to hold all information about a single track."""
+    # Initial data from yt-dlp playlist extraction
+    id: str
+    url: str
+    title: str  # This will be the initial title, updated after metadata fetch
+
+    # Data added after full metadata fetch (from smart_metadata, musicbrainz)
+    artist: Optional[str | list[str]] = None
+    album: Optional[str] = None
+    albumartist: Optional[str | list[str]] = None
+    track: Optional[int] = None
+    tracktotal: Optional[int] = None
+    year: Optional[str] = None
+    date: Optional[str] = None
+    cover_url: Optional[str] = None
+    cover_bytes: Optional[bytes] = None
+    lyrics: Optional[str] = None
+    comments: Optional[str] = None
+
+    # GUI-specific data managed by MetadataFetcher
+    available_formats: list[Dict[str, Any]] = field(default_factory=list)
+    selected_itag: Optional[str] = None
+    format_fallback_warning: Optional[str] = None
+
+    # To hold the full, raw yt-dlp dictionary for functions that need deep access
+    raw_ydl_info: Dict[str, Any] = field(default_factory=dict, repr=False)
+
+    def to_tags_dict(self) -> dict:
+        """
+        Converts the track data into a dictionary compatible with the `Tags` TypedDict,
+        which is used by the metadata_tagger and get_final_location functions.
+        """
+        tags = {
+            "title": self.title,
+            "album": self.album,
+            "artist": self.artist,
+            "albumartist": self.albumartist,
+            "track": self.track,
+            "tracktotal": self.tracktotal,
+            "year": self.year,
+            "date": self.date,
+            "cover_url": self.cover_url,
+            "cover_bytes": self.cover_bytes,
+            "lyrics": self.lyrics,
+            "comments": self.comments,
+        }
+        # Filter out None values to avoid issues with taggers
+        return {k: v for k, v in tags.items() if v is not None}
+
+    def update_from_tags_dict(self, tags: Dict[str, Any]):
+        """Updates the object's attributes from a 'Tags' dictionary."""
+        for key, value in tags.items():
+            if hasattr(self, key):
+                setattr(self, key, value)
+
+
 class SongSignals(QObject):
     download_status_changed = Signal(bool)
     download_progress_changed = Signal(int)

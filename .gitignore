@@ -93,3 +93,6 @@ CMakeLists.txt.user*
 /venv
 
 pyproject.toml.user
+/shira_gui_settings.yaml
+/Netscape HTTP Cookie File.txt
+/pyproject.toml.user.445664f
